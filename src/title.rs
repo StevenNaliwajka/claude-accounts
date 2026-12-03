@@ -129,7 +129,36 @@ pub fn clean(s: &str) -> Option<String> {
 /// the first sentence's end or list, capitalised.
 pub fn words_title(text: &str) -> Option<String> {
     let lead = [
-        "please", "pls", "can you", "could you", "would you", "will you", "i want you to", "i want to", "i'd like to", "i would like to", "i need you to", "i need to", "help me", "work to", "go ahead and", "let's", "lets", "ensure that", "ensure", "make sure that", "make sure", "also", "now", "ok", "okay", "so", "hey", "and", "then", "to",
+        "please",
+        "pls",
+        "can you",
+        "could you",
+        "would you",
+        "will you",
+        "i want you to",
+        "i want to",
+        "i'd like to",
+        "i would like to",
+        "i need you to",
+        "i need to",
+        "help me",
+        "work to",
+        "go ahead and",
+        "let's",
+        "lets",
+        "ensure that",
+        "ensure",
+        "make sure that",
+        "make sure",
+        "also",
+        "now",
+        "ok",
+        "okay",
+        "so",
+        "hey",
+        "and",
+        "then",
+        "to",
     ];
     let mut t = text.trim().replace('\n', " ");
     // Compared on the text itself, ASCII case aside: a lowercase copy's
@@ -181,17 +210,30 @@ fn ask_model(text: &str) -> Option<String> {
     }
     // The request goes on stdin: on a command line any user's `ps` could read
     // it, and one starting with "-" would read as an option.
-    cmd.args(["-p", "--no-session-persistence", "--model", "haiku", "--tools", "", "--disable-slash-commands", "--strict-mcp-config", "--setting-sources", "", "--system-prompt", ASK])
-        .env(CHILD, "1")
-        // Only the request: no folder, branch, CLAUDE.md or memory of the
-        // session's around it (a title once came out naming the project the
-        // session's folder held, not what the request was about).
-        .current_dir(std::env::temp_dir())
-        .env("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1")
-        .env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+    cmd.args([
+        "-p",
+        "--no-session-persistence",
+        "--model",
+        "haiku",
+        "--tools",
+        "",
+        "--disable-slash-commands",
+        "--strict-mcp-config",
+        "--setting-sources",
+        "",
+        "--system-prompt",
+        ASK,
+    ])
+    .env(CHILD, "1")
+    // Only the request: no folder, branch, CLAUDE.md or memory of the
+    // session's around it (a title once came out naming the project the
+    // session's folder held, not what the request was about).
+    .current_dir(std::env::temp_dir())
+    .env("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1")
+    .env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1")
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null());
     crate::util::no_window(&mut cmd);
     let mut child = cmd.spawn().ok()?;
     if let Some(mut i) = child.stdin.take() {
@@ -413,7 +455,10 @@ mod tests {
     fn a_requests_subject_is_its_goal_or_its_words() {
         let goal = |t: &str| Some(Subject { text: t.into(), goal: true });
         assert_eq!(subject_of("/goal please work to update my claude bottom UI tool"), goal("please work to update my claude bottom UI tool"));
-        assert_eq!(subject_of("<command-name>/goal</command-name>\n<command-message>goal</command-message>\n<command-args>fix the VPN</command-args>"), goal("fix the VPN"));
+        assert_eq!(
+            subject_of("<command-name>/goal</command-name>\n<command-message>goal</command-message>\n<command-args>fix the VPN</command-args>"),
+            goal("fix the VPN")
+        );
         assert_eq!(subject_of("/goal clear"), None);
         assert_eq!(subject_of("/goal"), None);
         assert_eq!(subject_of("/goals list"), None);
@@ -437,9 +482,18 @@ mod tests {
 
     #[test]
     fn without_a_model_the_requests_own_words() {
-        assert_eq!(words_title("please work to update my claude bottom UI tool to 1) ensure its on the same version as the server").as_deref(), Some("Update my claude bottom UI tool"));
-        assert_eq!(words_title("how to improve my nightly build workflow/ ci setup, ensure a linux build box is present").as_deref(), Some("How to improve my nightly build workflow/ ci"));
-        assert_eq!(words_title("Also work to ensure that my claude sessions have a descriptive top; IE at a glance").as_deref(), Some("Claude sessions have a descriptive top"));
+        assert_eq!(
+            words_title("please work to update my claude bottom UI tool to 1) ensure its on the same version as the server").as_deref(),
+            Some("Update my claude bottom UI tool")
+        );
+        assert_eq!(
+            words_title("how to improve my nightly build workflow/ ci setup, ensure a linux build box is present").as_deref(),
+            Some("How to improve my nightly build workflow/ ci")
+        );
+        assert_eq!(
+            words_title("Also work to ensure that my claude sessions have a descriptive top; IE at a glance").as_deref(),
+            Some("Claude sessions have a descriptive top")
+        );
         assert_eq!(words_title("can you fix the VPN. It drops at boot").as_deref(), Some("Fix the VPN"));
         assert_eq!(words_title("please"), None);
         // A letter whose lowercase is shorter (the Kelvin sign's is 'k') never splits.
@@ -458,9 +512,17 @@ mod tests {
         ];
         let (ai, s) = transcript_subject(lines.join("\n").as_bytes());
         assert_eq!((ai, s.map(|s| s.text)), (None, Some("look at why the status line says HTTP 429".into())));
-        let with_goal = format!("{}\n{}", lines.join("\n"), r#"{"type":"user","message":{"role":"user","content":"<command-name>/goal</command-name><command-args>usage polling never shows 429</command-args>"}}"#);
+        let with_goal = format!(
+            "{}\n{}",
+            lines.join("\n"),
+            r#"{"type":"user","message":{"role":"user","content":"<command-name>/goal</command-name><command-args>usage polling never shows 429</command-args>"}}"#
+        );
         assert_eq!(transcript_subject(with_goal.as_bytes()).1, Some(Subject { text: "usage polling never shows 429".into(), goal: true }));
-        let with_ai = format!("{with_goal}\n{}\n{}", r#"{"type":"ai-title","aiTitle":"Status line 429s","sessionId":"x"}"#, r#"{"type":"ai-title","aiTitle":"Usage endpoint rate limits","sessionId":"x"}"#);
+        let with_ai = format!(
+            "{with_goal}\n{}\n{}",
+            r#"{"type":"ai-title","aiTitle":"Status line 429s","sessionId":"x"}"#,
+            r#"{"type":"ai-title","aiTitle":"Usage endpoint rate limits","sessionId":"x"}"#
+        );
         assert_eq!(transcript_subject(with_ai.as_bytes()).0.as_deref(), Some("Usage endpoint rate limits"), "the newest of Claude's own");
     }
 
@@ -476,12 +538,21 @@ mod tests {
         assert_eq!(plan_prompt(&fresh, None, "continue", none), Plan::Keep);
         // A session from before: what its transcript says, Claude's own title first.
         assert_eq!(plan_prompt(&fresh, None, "continue", || (Some("Tunnel Health".into()), None)), Plan::Give("Tunnel Health".into()));
-        assert_eq!(plan_prompt(&fresh, None, "Also make the tabs say what they're for", || (None, Some(Subject { text: "fix the VPN".into(), goal: true }))), Plan::Name("fix the VPN".into()));
+        assert_eq!(
+            plan_prompt(&fresh, None, "Also make the tabs say what they're for", || (None, Some(Subject { text: "fix the VPN".into(), goal: true }))),
+            Plan::Name("fix the VPN".into())
+        );
         // Named already: later prompts leave it.
         assert_eq!(plan_prompt(&ours, Some("VPN Self-Heal"), "also check the DNS while you're there", none), Plan::Keep);
         // A /goal says what it's for now.
-        assert_eq!(plan_prompt(&ours, Some("VPN Self-Heal"), "/goal make Resume reopen Firefox tabs", none), Plan::Name("make Resume reopen Firefox tabs".into()));
-        assert_eq!(plan_prompt(&fresh, None, "/goal make Resume reopen Firefox tabs", || (Some("Old".into()), None)), Plan::Name("make Resume reopen Firefox tabs".into()));
+        assert_eq!(
+            plan_prompt(&ours, Some("VPN Self-Heal"), "/goal make Resume reopen Firefox tabs", none),
+            Plan::Name("make Resume reopen Firefox tabs".into())
+        );
+        assert_eq!(
+            plan_prompt(&fresh, None, "/goal make Resume reopen Firefox tabs", || (Some("Old".into()), None)),
+            Plan::Name("make Resume reopen Firefox tabs".into())
+        );
         // Lost on the way: given back.
         assert_eq!(plan_prompt(&ours, None, "next", none), Plan::Give("VPN Self-Heal".into()));
         // Yours (/rename, --name) stands, even for a goal.
@@ -497,7 +568,10 @@ mod tests {
         assert_eq!(plan_start(&ours, "resume", none), Plan::Give("PDF Viewer Fit".into()));
         assert_eq!(plan_start(&ours, "startup", none), Plan::Keep);
         assert_eq!(plan_start(&Kept::default(), "resume", || (Some("Viewer recents".into()), None)), Plan::Give("Viewer recents".into()));
-        assert_eq!(plan_start(&Kept::default(), "resume", || (None, Some(Subject { text: "size the viewer to the PDF".into(), goal: false }))), Plan::Name("size the viewer to the PDF".into()));
+        assert_eq!(
+            plan_start(&Kept::default(), "resume", || (None, Some(Subject { text: "size the viewer to the PDF".into(), goal: false }))),
+            Plan::Name("size the viewer to the PDF".into())
+        );
         assert_eq!(plan_start(&Kept::default(), "resume", none), Plan::Keep);
         assert_eq!(plan_start(&Kept { title: Some("t".into()), yours: true }, "resume", none), Plan::Keep);
     }

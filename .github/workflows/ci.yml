@@ -14,6 +14,7 @@ jobs:
     runs-on: [self-hosted, "${{ matrix.os }}"]
     steps:
       - uses: actions/checkout@v5
-      - run: rustup update stable && rustup default stable && rustup component add clippy
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
+      - run: rustup update stable && rustup default stable && rustup component add rustfmt clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked

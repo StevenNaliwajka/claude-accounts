@@ -192,7 +192,8 @@ fn sweep_tmp(dir: &Path, t: f64) -> usize {
         if pid.is_empty() || !pid.bytes().all(|b| b.is_ascii_digit()) {
             continue;
         }
-        let old = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|m| m.duration_since(UNIX_EPOCH).ok()).is_some_and(|m| t - m.as_secs_f64() > TMP_STALE);
+        let old =
+            e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|m| m.duration_since(UNIX_EPOCH).ok()).is_some_and(|m| t - m.as_secs_f64() > TMP_STALE);
         if old && std::fs::remove_file(e.path()).is_ok() {
             gone += 1;
         }
@@ -387,7 +388,9 @@ fn accounts(pl: &Places) -> BTreeMap<String, Value> {
         if let Some(stem) = name.strip_suffix(".json") {
             // An account holds a sign-in; anything else here (an older tool's
             // cache files, as on Windows) isn't one.
-            if let Some(a) = read_json(&e.path()).filter(|a| a.get("credentials").is_some_and(Value::is_object) || a.get("oauthAccount").is_some_and(Value::is_object)) {
+            if let Some(a) =
+                read_json(&e.path()).filter(|a| a.get("credentials").is_some_and(Value::is_object) || a.get("oauthAccount").is_some_and(Value::is_object))
+            {
                 out.insert(stem.to_string(), a);
             }
         }
@@ -575,10 +578,12 @@ fn sync_live_locked(pl: &Places, hint: Option<&str>, say: bool, wait: bool) -> O
             name
         }
         // Kept under another name: renamed, never over an account there.
-        (Some(n), Some(h)) if h != n && !accs.contains_key(h) => match std::fs::rename(pl.accounts_dir().join(format!("{n}.json")), pl.accounts_dir().join(format!("{h}.json"))) {
-            Ok(()) => h.to_string(),
-            Err(_) => n,
-        },
+        (Some(n), Some(h)) if h != n && !accs.contains_key(h) => {
+            match std::fs::rename(pl.accounts_dir().join(format!("{n}.json")), pl.accounts_dir().join(format!("{h}.json"))) {
+                Ok(()) => h.to_string(),
+                Err(_) => n,
+            }
+        }
         (Some(n), _) => n,
     };
     let mut a = accounts(pl).remove(&name).unwrap_or_else(|| json!({}));
@@ -613,7 +618,10 @@ fn activate(pl: &Places, name: &str) -> Result<(), String> {
 fn activate_locked(pl: &Places, name: &str, refused: bool, by_hand: bool) -> Result<(), String> {
     let accs = accounts(pl);
     if !accs.contains_key(name) {
-        return Err(format!("no account '{name}'. Have: {}", if accs.is_empty() { "none".into() } else { accs.keys().cloned().collect::<Vec<_>>().join(", ") }));
+        return Err(format!(
+            "no account '{name}'. Have: {}",
+            if accs.is_empty() { "none".into() } else { accs.keys().cloned().collect::<Vec<_>>().join(", ") }
+        ));
     }
     if let Some(old) = sync_live_locked(pl, None, false, true).filter(|old| old != name) {
         note_live(pl, &old, &last_live(pl), refused);
@@ -672,14 +680,21 @@ fn refresh_token(pl: &Places, name: &str, a: &mut Value) -> Refreshed {
             return Refreshed::Yes;
         }
     }
-    if refresh_token_locked(pl, name, a) { Refreshed::Yes } else { Refreshed::No }
+    if refresh_token_locked(pl, name, a) {
+        Refreshed::Yes
+    } else {
+        Refreshed::No
+    }
 }
 
 fn refresh_token_locked(pl: &Places, name: &str, a: &mut Value) -> bool {
     let Some(rt) = a.get("credentials").and_then(|c| c.get("refreshToken")).and_then(Value::as_str).map(String::from) else { return false };
     let mut last = String::new();
     for url in TOKEN_URLS {
-        let got = agent().post(url).set("Content-Type", "application/json").send_json(json!({"grant_type": "refresh_token", "refresh_token": rt, "client_id": CLIENT_ID}));
+        let got = agent()
+            .post(url)
+            .set("Content-Type", "application/json")
+            .send_json(json!({"grant_type": "refresh_token", "refresh_token": rt, "client_id": CLIENT_ID}));
         match got.map(|r| r.into_json::<Value>()) {
             Ok(Ok(r)) if r.get("access_token").and_then(Value::as_str).is_some() => {
                 let c = &mut a["credentials"];
@@ -749,7 +764,12 @@ fn fetch_usage(pl: &Places, name: &str, a: &mut Value, active: bool, again: bool
 /// nothing and still says where it stands.
 pub fn probe_usage(token: &str) -> Value {
     let body = json!({"model": PROBE_MODEL, "max_tokens": 1, "messages": [{"role": "user", "content": "quota"}]});
-    let res = agent().post(MESSAGES_URL).set("Authorization", &format!("Bearer {token}")).set("anthropic-beta", "oauth-2025-04-20").set("anthropic-version", "2023-06-01").send_json(body);
+    let res = agent()
+        .post(MESSAGES_URL)
+        .set("Authorization", &format!("Bearer {token}"))
+        .set("anthropic-beta", "oauth-2025-04-20")
+        .set("anthropic-version", "2023-06-01")
+        .send_json(body);
     match res {
         Ok(r) => usage_from_headers(r.status(), |k| r.header(k).map(String::from)),
         Err(ureq::Error::Status(code, r)) => usage_from_headers(code, |k| r.header(k).map(String::from)),
@@ -775,7 +795,9 @@ pub fn usage_from_headers(code: u16, header: impl Fn(&str) -> Option<String>) ->
     }
     match code {
         401 | 403 => json!({"error": format!("HTTP {code}: its token was refused (revoked, or expired)")}),
-        429 | 500.. => json!({"error": format!("HTTP {code}"), "miss": true, "retry_after": header("retry-after").and_then(|v| v.trim().parse::<f64>().ok()).unwrap_or(0.)}),
+        429 | 500.. => {
+            json!({"error": format!("HTTP {code}"), "miss": true, "retry_after": header("retry-after").and_then(|v| v.trim().parse::<f64>().ok()).unwrap_or(0.)})
+        }
         200..=299 => json!({"error": "no usage in Claude's answer"}),
         c => json!({"error": format!("HTTP {c}")}),
     }
@@ -844,7 +866,9 @@ pub fn summarize(u: &Value) -> Value {
             if let Some(p) = lim.get("percent").and_then(Value::as_f64) {
                 let model = lim.pointer("/scope/model/display_name").and_then(Value::as_str).unwrap_or("model");
                 let entry = json!({"model": model, "pct": p, "reset": lim.get("resets_at").and_then(Value::as_str).and_then(parse_ts), "active": lim.get("is_active").cloned().unwrap_or(Value::Null)});
-                if let Some(a) = s.entry("scoped").or_insert_with(|| json!([])).as_array_mut() { a.push(entry) }
+                if let Some(a) = s.entry("scoped").or_insert_with(|| json!([])).as_array_mut() {
+                    a.push(entry)
+                }
             }
         }
     }
@@ -1038,7 +1062,11 @@ fn headroom(ent: Option<&Value>, t: f64) -> f64 {
 /// can't be used (`headroom`).
 fn room(ent: Option<&Value>, t: f64, at: f64) -> f64 {
     let h = headroom(ent, t);
-    if h < 0. { h } else { h - (100. - at) }
+    if h < 0. {
+        h
+    } else {
+        h - (100. - at)
+    }
 }
 
 /// When an account's week ends, and what's left of it is lost: its weekly
@@ -1083,7 +1111,8 @@ const BURN_MIN: f64 = 2. * 3600.;
 /// week's average so far. None: neither to go by.
 pub fn pace(ent: &Value, t: f64) -> Option<f64> {
     let (pct, reset) = window(ent.get("usage"), "wk")?;
-    let hist: Vec<(f64, f64)> = ent.get("history").and_then(Value::as_array).into_iter().flatten().filter_map(|x| Some((x.get(0)?.as_f64()?, x.get(1)?.as_f64()?))).collect();
+    let hist: Vec<(f64, f64)> =
+        ent.get("history").and_then(Value::as_array).into_iter().flatten().filter_map(|x| Some((x.get(0)?.as_f64()?, x.get(1)?.as_f64()?))).collect();
     let recent: Vec<&(f64, f64)> = hist.iter().filter(|x| t - x.0 < 3. * 3600.).collect();
     if recent.len() >= 2 {
         let (a, b) = (recent[0], recent[recent.len() - 1]);
@@ -1208,7 +1237,10 @@ pub fn pool_outlook(names: &[String], cache: &Map<String, Value>, active: Option
             let back = accs.iter().filter(|a| a.ok && a.end.is_finite()).map(|a| (a.name.clone(), a.end)).min_by(|x, y| x.1.total_cmp(&y.1));
             return PoolOutlook::Out { at: now, back };
         }
-        let first = *usable.iter().min_by(|x, y| accs[**x].end.total_cmp(&accs[**y].end).then(left(**y).total_cmp(&left(**x))).then(accs[**x].name.cmp(&accs[**y].name))).unwrap_or(&usable[0]);
+        let first = *usable
+            .iter()
+            .min_by(|x, y| accs[**x].end.total_cmp(&accs[**y].end).then(left(**y).total_cmp(&left(**x))).then(accs[**x].name.cmp(&accs[**y].name)))
+            .unwrap_or(&usable[0]);
         let i = match on.filter(|i| usable.contains(i)) {
             Some(cur) if accs[first].end < accs[cur].end - SAME_END && left(cur) + left(first) > rate * (accs[first].end - now) => first,
             Some(cur) => cur,
@@ -1235,7 +1267,6 @@ pub fn pool_outlook(names: &[String], cache: &Map<String, Value>, active: Option
     PoolOutlook::Lasts
 }
 
-
 /// (Auto-switch on, the mark it never lets the active account pass). On
 /// unless `auto off`; 100% unless `auto <pct>`.
 fn settings(pl: &Places) -> (bool, f64) {
@@ -1257,7 +1288,11 @@ pub fn live_is_ours(d: &Value, cache: &Map<String, Value>, active: &str) -> bool
 /// laid over the last asked (`with_live`) when they're its own.
 pub fn active_view(d: &Value, cache: &Map<String, Value>, active: &str, t: f64) -> Value {
     let ent = cache.get(active).cloned().unwrap_or_else(|| json!({}));
-    if live_is_ours(d, cache, active) { with_live(d, ent, t) } else { ent }
+    if live_is_ours(d, cache, active) {
+        with_live(d, ent, t)
+    } else {
+        ent
+    }
 }
 
 /// One window of an account as Claude's live numbers have shown it
@@ -1328,7 +1363,17 @@ pub fn switch_reason(view: &Value, seen: Option<&Value>, t: f64, at: f64, refuse
 /// was picked by hand (`held`): that stands until it's full. `seen`: the
 /// active account's record in `live.json`.
 #[allow(clippy::too_many_arguments)]
-pub fn auto_target(names: &[String], active: &str, cache: &Map<String, Value>, d: &Value, seen: Option<&Value>, t: f64, at: f64, refused: bool, held: bool) -> Option<(String, String)> {
+pub fn auto_target(
+    names: &[String],
+    active: &str,
+    cache: &Map<String, Value>,
+    d: &Value,
+    seen: Option<&Value>,
+    t: f64,
+    at: f64,
+    refused: bool,
+    held: bool,
+) -> Option<(String, String)> {
     let view = active_view(d, cache, active, t);
     let next = pick_next(names, Some(active), cache, t, at);
     if let Some(why) = switch_reason(&view, seen, t, at, refused) {
@@ -1340,7 +1385,11 @@ pub fn auto_target(names: &[String], active: &str, cache: &Map<String, Value>, d
         return None;
     }
     let left = |e: f64| dur(Some(e - t), false);
-    let why = if mine.is_finite() { format!("week ends in {}, {next}'s in {}", left(mine), left(theirs)) } else { format!("week not started, {next}'s ends in {}", left(theirs)) };
+    let why = if mine.is_finite() {
+        format!("week ends in {}, {next}'s in {}", left(mine), left(theirs))
+    } else {
+        format!("week not started, {next}'s ends in {}", left(theirs))
+    };
     Some((why, next))
 }
 
@@ -1348,7 +1397,8 @@ pub fn auto_target(names: &[String], active: &str, cache: &Map<String, Value>, d
 /// `next`), as the last move (`activate`'s note) says: auto-switch then
 /// leaves it until it's full.
 fn held_by_hand(pl: &Places, active: &str) -> bool {
-    read_json(&pl.cache.join("switched")).is_some_and(|s| s.get("by").and_then(Value::as_str) == Some("hand") && s.get("to").and_then(Value::as_str) == Some(active))
+    read_json(&pl.cache.join("switched"))
+        .is_some_and(|s| s.get("by").and_then(Value::as_str) == Some("hand") && s.get("to").and_then(Value::as_str) == Some(active))
 }
 
 /// Claude's live numbers (`d`) into what's been seen of the active account's
@@ -1482,7 +1532,11 @@ struct Paint(bool);
 
 impl Paint {
     fn c(&self, code: &'static str) -> &'static str {
-        if self.0 { code } else { "" }
+        if self.0 {
+            code
+        } else {
+            ""
+        }
     }
     fn r(&self) -> &'static str {
         self.c("\x1b[0m")
@@ -1516,7 +1570,13 @@ impl Paint {
     }
     /// A percentage, green / yellow / red.
     fn pc(&self, p: f64) -> String {
-        let col = if p < 70. { self.grn() } else if p < 90. { self.yel() } else { self.red() };
+        let col = if p < 70. {
+            self.grn()
+        } else if p < 90. {
+            self.yel()
+        } else {
+            self.red()
+        };
         format!("{col}{}%{}", pct_text(p), self.r())
     }
 }
@@ -1524,7 +1584,11 @@ impl Paint {
 /// "42", or "99.8" in the last point before a limit (Claude's live numbers
 /// come to a tenth; rounded, 99.5 would read as a full 100).
 pub fn pct_text(p: f64) -> String {
-    if p > 99. && p < 100. { format!("{p:.1}") } else { format!("{p:.0}") }
+    if p > 99. && p < 100. {
+        format!("{p:.1}")
+    } else {
+        format!("{p:.0}")
+    }
 }
 
 /// A moment `at` as a clock in this PC's time zone (`off`: seconds east of
@@ -1551,7 +1615,11 @@ pub fn clock(at: f64, t: f64, off: i64) -> String {
 pub fn tokens_text(n: f64) -> String {
     if n >= 1e6 {
         let m = n / 1e6;
-        if (m - m.round()).abs() < 0.05 { format!("{:.0}M", m) } else { format!("{m:.1}M") }
+        if (m - m.round()).abs() < 0.05 {
+            format!("{:.0}M", m)
+        } else {
+            format!("{m:.1}M")
+        }
     } else if n >= 1e3 {
         format!("{:.0}k", n / 1e3)
     } else {
@@ -1567,7 +1635,13 @@ pub fn dur(sec: Option<f64>, upper: bool) -> String {
     let (h, r) = (r / 3600, r % 3600);
     let m = r / 60;
     if upper {
-        return if d > 0 { format!("{d}D") } else if h > 0 { format!("{h}H") } else { format!("{m}M") };
+        return if d > 0 {
+            format!("{d}D")
+        } else if h > 0 {
+            format!("{h}H")
+        } else {
+            format!("{m}M")
+        };
     }
     if d > 0 {
         format!("{d}d {h}h")
@@ -1693,7 +1767,18 @@ pub fn others_order<'a>(names: &'a [String], active: &str, cache: &Map<String, V
 /// `d` is what Claude sends; `at` the auto-switch mark (what counts as
 /// full); `burn` the last day's (`burn_from_cache`); `off` this PC's time zone.
 #[allow(clippy::too_many_arguments)]
-pub fn statusline(d: &Value, cache: &Map<String, Value>, active: Option<&str>, names: &[String], home: &Path, t: f64, at: f64, color: bool, burn: Option<(f64, f64)>, off: i64) -> String {
+pub fn statusline(
+    d: &Value,
+    cache: &Map<String, Value>,
+    active: Option<&str>,
+    names: &[String],
+    home: &Path,
+    t: f64,
+    at: f64,
+    color: bool,
+    burn: Option<(f64, f64)>,
+    off: i64,
+) -> String {
     let p = Paint(color);
     let sep = format!(" {}|{} ", p.dim(), p.r());
     let mut lines = Vec::new();
@@ -1786,7 +1871,13 @@ pub fn statusline(d: &Value, cache: &Map<String, Value>, active: Option<&str>, n
         let mut c = format!("ctx {}", p.pc(pc));
         let size = cw.and_then(|c| c.get("context_window_size")).and_then(Value::as_f64).filter(|s| *s > 0.);
         // What the next request sends: the last one's whole input.
-        let used = cw.and_then(|c| c.get("current_usage")).and_then(Value::as_object).map(|u| ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"].iter().filter_map(|k| u.get(*k).and_then(Value::as_f64)).sum::<f64>()).filter(|n| *n > 0.);
+        let used = cw
+            .and_then(|c| c.get("current_usage"))
+            .and_then(Value::as_object)
+            .map(|u| {
+                ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"].iter().filter_map(|k| u.get(*k).and_then(Value::as_f64)).sum::<f64>()
+            })
+            .filter(|n| *n > 0.);
         if let (Some(used), Some(size)) = (used.or_else(|| size.map(|s| s * pc / 100.)).filter(|n| *n >= 1.), size) {
             c += &format!(" {}{}/{}{}", p.dim(), tokens_text(used), tokens_text(size), p.r());
         }
@@ -1807,7 +1898,13 @@ pub fn statusline(d: &Value, cache: &Map<String, Value>, active: Option<&str>, n
     if !ctx.is_empty() {
         l3.push(ctx.join(&format!(" {}·{} ", p.dim(), p.r())));
     }
-    let cwd = d.pointer("/workspace/current_dir").or_else(|| d.get("cwd")).and_then(Value::as_str).map(PathBuf::from).or_else(|| std::env::current_dir().ok()).unwrap_or_default();
+    let cwd = d
+        .pointer("/workspace/current_dir")
+        .or_else(|| d.get("cwd"))
+        .and_then(Value::as_str)
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_dir().ok())
+        .unwrap_or_default();
     let shown = {
         let s = cwd.to_string_lossy().into_owned();
         let h = home.to_string_lossy();
@@ -1938,11 +2035,23 @@ fn cmd_list(pl: &Places, fresh: bool) -> i32 {
             None => format!("{}{:>width$}{}", p.dim(), "—", p.r()),
             Some((pct, reset)) => {
                 let txt = format!("{}% ⧗{}", pct_text(pct), reset.map_or("?".into(), |r| dur(Some(r - t), false)));
-                let col = if pct < 70. { p.grn() } else if pct < 90. { p.yel() } else { p.red() };
+                let col = if pct < 70. {
+                    p.grn()
+                } else if pct < 90. {
+                    p.yel()
+                } else {
+                    p.red()
+                };
                 format!("{col}{txt:>width$}{}", p.r())
             }
         };
-        let caps: Vec<String> = u.get("scoped").and_then(Value::as_array).into_iter().flatten().map(|s| format!("{} {:.0}%", s.get("model").and_then(Value::as_str).unwrap_or("model"), s.get("pct").and_then(Value::as_f64).unwrap_or(0.))).collect();
+        let caps: Vec<String> = u
+            .get("scoped")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|s| format!("{} {:.0}%", s.get("model").and_then(Value::as_str).unwrap_or("model"), s.get("pct").and_then(Value::as_f64).unwrap_or(0.)))
+            .collect();
         let plan = a.pointer("/oauthAccount/planDisplayName").or_else(|| a.pointer("/credentials/subscriptionType")).and_then(Value::as_str).unwrap_or("?");
         let email: String = email_of(a).chars().take(29).collect();
         let plan: String = plan.chars().take(7).collect();
@@ -1958,7 +2067,9 @@ fn cmd_list(pl: &Places, fresh: bool) -> i32 {
         println!("{mark}{n:<18}{email:<30}{plan:<8}{}{}  {}{err}", cell("5h", 16), cell("wk", 18), caps.join(", "));
         if Some(n.as_str()) == active.as_deref() {
             match projection(ent, t, at) {
-                Some(Outlook::Hits(s)) => println!("{:20}{}at this pace it reaches its limit ({at:.0}%) in {} ({}){}", "", p.org(), dur(Some(s), false), clock(t + s, t, off), p.r()),
+                Some(Outlook::Hits(s)) => {
+                    println!("{:20}{}at this pace it reaches its limit ({at:.0}%) in {} ({}){}", "", p.org(), dur(Some(s), false), clock(t + s, t, off), p.r())
+                }
                 Some(Outlook::Lasts(e)) => println!("{:20}{}at this pace about {:.0}% of its week is used by its reset{}", "", p.dim(), e, p.r()),
                 None => {}
             }
@@ -1972,13 +2083,17 @@ fn cmd_list(pl: &Places, fresh: bool) -> i32 {
     };
     match pool_outlook(&names, &cache, active.as_deref(), burn, t, at) {
         PoolOutlook::Out { at: out, back } => {
-            let back = back.map_or("when one has room again: not known".into(), |(n, b)| format!("back {} ({n}, in {})", clock(b, t, off), dur(Some(b - t), false)));
+            let back =
+                back.map_or("when one has room again: not known".into(), |(n, b)| format!("back {} ({n}, in {})", clock(b, t, off), dur(Some(b - t), false)));
             println!("\n{}ETA: every account out {} (in {}), {back}; {left}{}", p.org(), clock(out, t, off), dur(Some(out - t), false), p.r());
         }
         PoolOutlook::Lasts => println!("\nETA: the accounts last the week; {left}"),
         PoolOutlook::Unknown => println!("\nETA: not known yet (the burn needs {:.0}h of usage history); {left}", BURN_MIN / 3600.),
     }
-    println!("\n▶ active   » next (the soonest-ending week with room)   auto-switch: {}", if on { format!("on at {at:.0}%, soonest-ending week first") } else { "off".into() });
+    println!(
+        "\n▶ active   » next (the soonest-ending week with room)   auto-switch: {}",
+        if on { format!("on at {at:.0}%, soonest-ending week first") } else { "off".into() }
+    );
     0
 }
 
@@ -2114,7 +2229,10 @@ pub fn still_stopped(tail: &str) -> bool {
     for line in tail.lines().rev() {
         let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
         match v.get("type").and_then(Value::as_str) {
-            Some("assistant") => return v.get("isApiErrorMessage") == Some(&json!(true)) && matches!(v.get("error").and_then(Value::as_str), Some("rate_limit" | "billing_error")),
+            Some("assistant") => {
+                return v.get("isApiErrorMessage") == Some(&json!(true))
+                    && matches!(v.get("error").and_then(Value::as_str), Some("rate_limit" | "billing_error"))
+            }
             Some("user") => return false,
             _ => {}
         }
@@ -2253,7 +2371,11 @@ fn accounts_hooks(prog: &str) -> [(&'static str, &'static str, Value); 3] {
     [
         ("SessionStart", "hook session-start", json!({"hooks": [{"type": "command", "command": format!("{prog} hook session-start"), "timeout": 30}]})),
         ("UserPromptSubmit", "hook prompt", json!({"hooks": [{"type": "command", "command": format!("{prog} hook prompt"), "timeout": 60}]})),
-        ("StopFailure", "hook stop-failure", json!({"matcher": "rate_limit|billing_error", "hooks": [{"type": "command", "command": format!("{prog} hook stop-failure"), "asyncRewake": true, "timeout": STOP_HOOK_TIMEOUT}]})),
+        (
+            "StopFailure",
+            "hook stop-failure",
+            json!({"matcher": "rate_limit|billing_error", "hooks": [{"type": "command", "command": format!("{prog} hook stop-failure"), "asyncRewake": true, "timeout": STOP_HOOK_TIMEOUT}]}),
+        ),
     ]
 }
 
@@ -2315,7 +2437,13 @@ pub fn with_accounts_settings(mut s: Value, prog: &str) -> Option<Value> {
     for (event, what, entry) in accounts_hooks(prog) {
         let list = hooks.entry(event).or_insert_with(|| json!([]));
         let Some(list) = list.as_array_mut() else { continue };
-        let has = list.iter().any(|e| e.get("hooks").and_then(Value::as_array).into_iter().flatten().any(|h| h.get("command").and_then(Value::as_str).is_some_and(|c| c.contains("claude-accounts") && c.contains(what))));
+        let has = list.iter().any(|e| {
+            e.get("hooks")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .any(|h| h.get("command").and_then(Value::as_str).is_some_and(|c| c.contains("claude-accounts") && c.contains(what)))
+        });
         if !has {
             list.push(entry);
             changed = true;
@@ -2474,7 +2602,8 @@ pub fn command_line(args: &[String]) -> i32 {
             let mut target = target.clone();
             if !accs.contains_key(&target) {
                 let t = target.to_lowercase();
-                let m: Vec<&String> = accs.iter().filter(|(n, a)| n.to_lowercase().starts_with(&t) || email_of(a).to_lowercase().starts_with(&t)).map(|(n, _)| n).collect();
+                let m: Vec<&String> =
+                    accs.iter().filter(|(n, a)| n.to_lowercase().starts_with(&t) || email_of(a).to_lowercase().starts_with(&t)).map(|(n, _)| n).collect();
                 if m.len() == 1 {
                     target = m[0].clone();
                 }
@@ -2518,7 +2647,14 @@ pub fn command_line(args: &[String]) -> i32 {
                 return fail(&e);
             }
             let (on, at) = settings(&pl);
-            println!("auto-switch {}", if on { format!("on: Claude uses the account whose week ends soonest while it has room, and moves on a request or two before the active one passes {at:.0}% (or at once if it's refused at a limit); one you switch to by hand is kept until it's full") } else { "off".into() });
+            println!(
+                "auto-switch {}",
+                if on {
+                    format!("on: Claude uses the account whose week ends soonest while it has room, and moves on a request or two before the active one passes {at:.0}% (or at once if it's refused at a limit); one you switch to by hand is kept until it's full")
+                } else {
+                    "off".into()
+                }
+            );
             0
         }
         "rename" | "mv" => {
@@ -2840,7 +2976,8 @@ mod tests {
         let t = 1_000_000.;
         let (h, d) = (3600., 86400.);
         let wk = |pct: f64, reset: f64| json!({"usage": {"wk": {"pct": pct, "reset": reset}}, "fetched": t - 60.});
-        let cache: Map<String, Value> = serde_json::from_value(json!({"a": wk(40., t + 5.6 * h), "b": wk(31., t + 5. * d + 22. * h), "c": wk(100., t + 3. * d)})).unwrap();
+        let cache: Map<String, Value> =
+            serde_json::from_value(json!({"a": wk(40., t + 5.6 * h), "b": wk(31., t + 5. * d + 22. * h), "c": wk(100., t + 3. * d)})).unwrap();
         let names: Vec<String> = cache.keys().cloned().collect();
         let out = |o: PoolOutlook| match o {
             PoolOutlook::Out { at, back } => (at, back),
@@ -2898,8 +3035,8 @@ mod tests {
         let d = json!({"model": {"display_name": "Opus 5.5"}, "effort": {"level": "xhigh"}, "fast_mode": true,
                        "context_window": {"used_percentage": 6, "context_window_size": 1_000_000, "current_usage": {"input_tokens": 2, "output_tokens": 4, "cache_creation_input_tokens": 183, "cache_read_input_tokens": 57081}},
                        "prompt_cache": {"warm": true, "ttl": "1h", "expires_at": t + 52. * 60.},
-                       "workspace": {"current_dir": "/home/k/src"}, "cost": {"total_duration_ms": 720_000, "total_cost_usd": 0.58}});
-        let line = |d: &Value| statusline(d, &Map::new(), None, &[], Path::new("/home/k"), t, AUTO_AT, false, None, 0).lines().last().unwrap().to_string();
+                       "workspace": {"current_dir": "/home/user/src"}, "cost": {"total_duration_ms": 720_000, "total_cost_usd": 0.58}});
+        let line = |d: &Value| statusline(d, &Map::new(), None, &[], Path::new("/home/user"), t, AUTO_AT, false, None, 0).lines().last().unwrap().to_string();
         assert_eq!(line(&d), "Opus 5.5 xhigh ⚡fast | ctx 6% 57k/1M · cache 52m | ~/src | 12m $0.58");
         // The cache gone (its time up, or Claude says it's cold): the next request writes it all again.
         let mut cold = d.clone();
@@ -2908,7 +3045,7 @@ mod tests {
         cold["prompt_cache"] = json!({"warm": false, "expires_at": t + 600.});
         assert!(line(&cold).contains("· cache cold |"));
         // A fresh session: no tokens to tell; no cache said, none shown; fast mode off.
-        let fresh = json!({"model": {"display_name": "Opus 5.5"}, "fast_mode": false, "context_window": {"used_percentage": 0, "context_window_size": 1_000_000, "current_usage": {"input_tokens": 0}}, "workspace": {"current_dir": "/home/k"}});
+        let fresh = json!({"model": {"display_name": "Opus 5.5"}, "fast_mode": false, "context_window": {"used_percentage": 0, "context_window_size": 1_000_000, "current_usage": {"input_tokens": 0}}, "workspace": {"current_dir": "/home/user"}});
         assert_eq!(line(&fresh), "Opus 5.5 | ctx 0% | ~");
     }
 
@@ -2938,9 +3075,9 @@ mod tests {
         }))
         .unwrap();
         let d = json!({"model": {"display_name": "Opus 5.5"}, "effort": {"level": "xhigh"}, "context_window": {"used_percentage": 12.0},
-                       "workspace": {"current_dir": "/home/k/src"}, "cost": {"total_lines_added": 3, "total_lines_removed": 1, "total_cost_usd": 1.5}});
+                       "workspace": {"current_dir": "/home/user/src"}, "cost": {"total_lines_added": 3, "total_lines_removed": 1, "total_cost_usd": 1.5}});
         let names = vec!["alt".to_string(), "main".to_string()];
-        let s = statusline(&d, &cache, Some("main"), &names, Path::new("/home/k"), t, AUTO_AT, false, None, 0);
+        let s = statusline(&d, &cache, Some("main"), &names, Path::new("/home/user"), t, AUTO_AT, false, None, 0);
         let lines: Vec<&str> = s.lines().collect();
         assert_eq!(lines[0], "◆ main wk 40%/100 ⧗1d 1h ✓ ~47% by reset | next alt | alt 10% (2D)");
         assert_eq!(lines[1], "ETA ? the burn needs 2h of usage history · 150 pts left");
@@ -3002,7 +3139,12 @@ mod tests {
         // started); then the full ones, the one that clears soonest first.
         assert_eq!(order, ["d-half-soon", "c-half", "f-reset", "b-refused", "a-full", "e-unknown"]);
         let line = statusline(&json!({}), &cache, Some("main"), &names, Path::new("/h"), t, AUTO_AT, false, None, 0);
-        assert!(line.lines().next().unwrap().ends_with("| next d-half-soon | d-half-soon 50% (1D) · c-half 50% (2D) · f-reset 0% (—) · b-refused 97% (7H) · a-full 100% (3D) · e-unknown ?"), "{line}");
+        assert!(
+            line.lines().next().unwrap().ends_with(
+                "| next d-half-soon | d-half-soon 50% (1D) · c-half 50% (2D) · f-reset 0% (—) · b-refused 97% (7H) · a-full 100% (3D) · e-unknown ?"
+            ),
+            "{line}"
+        );
         // A lower mark: 97% is as full as 100%, so the one that clears sooner goes first.
         let at97: Vec<&str> = others_order(&names, "main", &cache, t, 97.).into_iter().map(String::as_str).collect();
         assert_eq!(&at97[3..5], ["b-refused", "a-full"]);
@@ -3024,13 +3166,19 @@ mod tests {
         };
         let wk = json!({"wk": {"pct": 40.0, "reset": t + 86400.}});
         // Just missed: the last numbers, nothing else.
-        assert_eq!(line(json!({"usage": wk, "ok": t - 200., "fetched": t - 10., "missed": "HTTP 429", "retry_at": t + 110.})), "◆ main wk 40%/100 ⧗1d 0h ✓ ~47% by reset | next none");
+        assert_eq!(
+            line(json!({"usage": wk, "ok": t - 200., "fetched": t - 10., "missed": "HTTP 429", "retry_at": t + 110.})),
+            "◆ main wk 40%/100 ⧗1d 0h ✓ ~47% by reset | next none"
+        );
         // Missed for long enough that the numbers are old: says how old, quietly.
         assert_eq!(line(json!({"usage": wk, "ok": t - 3. * 3600., "missed": "HTTP 429"})), "◆ main wk 40%/100 ⧗1d 0h ✓ ~47% by reset (3h 0m old) | next none");
         // Nothing yet: no number, no error.
         assert_eq!(line(json!({"usage": {"error": "HTTP 429"}, "missed": "HTTP 429"})), "◆ main usage ⟳ | next none");
         // A real error still shows.
-        assert_eq!(line(json!({"usage": wk, "error": "sign-in expired: /login with it again"})), "◆ main wk 40%/100 ⧗1d 0h ✓ ~47% by reset !sign-in expired: /login with it again | next none");
+        assert_eq!(
+            line(json!({"usage": wk, "error": "sign-in expired: /login with it again"})),
+            "◆ main wk 40%/100 ⧗1d 0h ✓ ~47% by reset !sign-in expired: /login with it again | next none"
+        );
         assert_eq!(problem(&json!({"usage": {"error": "HTTP 401"}})), Problem::Error("HTTP 401"));
         // The last point before a limit isn't rounded up to a full 100.
         assert_eq!([pct_text(99.5), pct_text(99.96), pct_text(100.), pct_text(42.4)], ["99.5", "100.0", "100", "42"]);
@@ -3138,12 +3286,27 @@ mod tests {
     fn a_probes_headers_are_its_usage() {
         let h = |pairs: &'static [(&'static str, &'static str)]| move |k: &str| pairs.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string());
         // As the API answered a full account (2026-11-22): refused, with its numbers.
-        let full = usage_from_headers(429, h(&[("anthropic-ratelimit-unified-7d-utilization", "1.0"), ("anthropic-ratelimit-unified-7d-reset", "1795460400"), ("anthropic-ratelimit-unified-status", "rejected")]));
+        let full = usage_from_headers(
+            429,
+            h(&[
+                ("anthropic-ratelimit-unified-7d-utilization", "1.0"),
+                ("anthropic-ratelimit-unified-7d-reset", "1795460400"),
+                ("anthropic-ratelimit-unified-status", "rejected"),
+            ]),
+        );
         let s = summarize(&full);
         assert_eq!(s["wk"]["pct"], 100.);
         assert_eq!(s["wk"]["reset"], 1795460400.);
         assert!(s.get("5h").is_none());
-        let some = usage_from_headers(200, h(&[("anthropic-ratelimit-unified-5h-utilization", "0.1234"), ("anthropic-ratelimit-unified-5h-reset", "1795400000"), ("anthropic-ratelimit-unified-7d-utilization", "0.95"), ("anthropic-ratelimit-unified-7d-reset", "1795600000")]));
+        let some = usage_from_headers(
+            200,
+            h(&[
+                ("anthropic-ratelimit-unified-5h-utilization", "0.1234"),
+                ("anthropic-ratelimit-unified-5h-reset", "1795400000"),
+                ("anthropic-ratelimit-unified-7d-utilization", "0.95"),
+                ("anthropic-ratelimit-unified-7d-reset", "1795600000"),
+            ]),
+        );
         let s = summarize(&some);
         assert_eq!((s["5h"]["pct"].as_f64(), s["wk"]["pct"].as_f64()), (Some(12.3), Some(95.)));
         assert_eq!(worst(Some(&s), 1795300000.), (95., Some(1795600000.)));
@@ -3267,7 +3430,10 @@ mod tests {
         let away = std::env::join_paths([Path::new("/usr/bin")]).unwrap();
         assert_eq!(program_for_claude(&exe, Some(&away)), Some(exe.to_string_lossy().replace('\\', "/")));
         assert_eq!(program_for_claude(Path::new("/opt/my tools/claude-accounts"), None).as_deref(), Some("\"/opt/my tools/claude-accounts\""));
-        assert_eq!(program_for_claude(Path::new(r"C:\Users\me\.cargo\bin\claude-accounts.exe"), None).as_deref(), Some("C:/Users/me/.cargo/bin/claude-accounts.exe"));
+        assert_eq!(
+            program_for_claude(Path::new(r"C:\Users\me\.cargo\bin\claude-accounts.exe"), None).as_deref(),
+            Some("C:/Users/me/.cargo/bin/claude-accounts.exe")
+        );
         assert_eq!(program_for_claude(Path::new("/tmp/$(boom)/claude-accounts"), None), None, "never one a shell would read");
         assert_eq!(program_for_claude(Path::new("/tmp/it's/claude-accounts"), None), None);
         let cmd = accounts_command("claude-accounts");
@@ -3372,7 +3538,11 @@ mod tests {
         sign_in(&pl, "a2", "r2", "u3", "cat@example.com");
         assert_eq!(sync_live(&pl, None, false).as_deref(), Some("jane"));
         let accs = accounts(&pl);
-        assert_eq!((accs["jane"]["credentials"]["refreshToken"].as_str(), accs["jane"]["oauthAccount"]["displayName"].as_str()), (Some("r2"), Some("Jane")), "her whole record, not the API's few fields");
+        assert_eq!(
+            (accs["jane"]["credentials"]["refreshToken"].as_str(), accs["jane"]["oauthAccount"]["displayName"].as_str()),
+            (Some("r2"), Some("Jane")),
+            "her whole record, not the API's few fields"
+        );
         assert_eq!(accs["cat"]["credentials"]["refreshToken"], "q1");
         // Not known (no network): as .claude.json says, as before.
         sign_in(&pl, "z9", "y9", "u5", "zed@example.com");

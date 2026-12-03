@@ -1,10 +1,11 @@
 [package]
 name = "claude-accounts"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.89"
 description = "Several Claude subscriptions in Claude Code as one pool: switches by itself near a limit, a status line with each account's usage and when your tokens run out, and session titles"
 license = "MIT"
+repository = "https://github.com/StevenNaliwajka/claude-accounts"
 readme = "README.md"
 keywords = ["claude", "claude-code", "statusline", "rate-limit", "cli"]
 categories = ["command-line-utilities"]
